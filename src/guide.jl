@@ -192,25 +192,25 @@ relhaz_alloc(
     g::Guide{F,N,D},
     n::Integer,
 ) where {F,N,D} = begin
-    Dict((i,j) => Vector{F}(undef,length(g[n].alllins))
-         for i ∈ instances(D), j ∈ instances(D) if i != j)
+    r = Array{F,3}(undef,N,N,length(g[n].alllins))
+    for i ∈ 1:N, k ∈ axes(r,3)
+        r[i,i,k] = F(0)
+    end
+    r
 end
 
 relhaz!(
-    r::AbstractDict{Tuple{D,D},Vector{F}},
+    r::Array{F,3},
     t::Time,
     g::Guide{F,N,D},
     n::Integer,
 ) where {F,N,D} = begin
     @assert g[n].tbeg ≤ t < g[n].tend "t ∉ [$(g[n].tbeg),$(g[n].tend))"
-    p = relhaz_action(
-        g.process,
-        g[n].tend-t,
-        g[n].dtarget,
-    )
-    for i ∈ instances(D), j ∈ instances(D)
-        if i != j
-            @views r[(i,j)] .= p[Int(j),:]./p[Int(i),:]
+    @assert size(r,3) == size(g[n].dtarget,2)==length(g[n].alllins)
+    p = relhaz_action(g.process, g[n].tend-t, g[n].dtarget)
+    for i ∈ 1:N, j ∈ 1:N, k ∈ axes(r,3)
+        if i ≠ j
+            r[i,j,k] = p[j,k]/p[i,k]
         end
     end
     nothing
@@ -252,7 +252,7 @@ choose_branch(
     cols::Coloring{D},
     i::D, j::D,
 ) where {F,N,D} = begin
-    lins = [guide[node].linmap[k] for k ∈ cols[i]]
+    lins = guide[node].linmap[cols[i]]
     p = relhaz(t, guide, node, i, j, lins)
     s1 = F(1+n[Int(i)]-ell(cols,i))
     s2 = sum(p)
@@ -327,18 +327,19 @@ assimil!(
     nothing
 end
 
-Base.getindex(g::Guide, i::Integer) = g.nodes[i]
-Base.getindex(g::Guide, i::AbstractVector{<:Integer}) = g.nodes[i]
-Base.getindex(g::GuideNode, col::BitSet) = getindex.(Ref(g.linmap),col)
+getindex(g::Guide, i::Integer) = g.nodes[i]
+getindex(g::Guide, i::AbstractVector{<:Integer}) = g.nodes[i]
+getindex(g::GuideNode, col::BitSet) = [g.linmap[i] for i in col]
+getindex(g::GuideNode, i::AbstractVector{<:Integer}) = getindex.(Ref(g.linmap),i)
 
-Base.length(g::Guide) = length(g.nodes)
-Base.eachindex(g::Guide) = eachindex(g.nodes)
+length(g::Guide) = length(g.nodes)
+eachindex(g::Guide) = eachindex(g.nodes)
 
 timezero(g::Guide) = g.nodes[1].tbeg
 times(g::Guide) = map(n->n.tend, g.nodes)
 timewindow(g::Guide) = (timezero(g), g.nodes[end].tend)
 
-Base.show(
+show(
     io::IO,
     g::Union{Guide,GuideNode};
     kwargs...,

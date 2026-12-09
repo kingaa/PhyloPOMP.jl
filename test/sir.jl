@@ -17,7 +17,7 @@ heavy = occursin(r"y|yes|t|true", get(ENV,"RUN_HEAVY_TESTS","no"))
    immunity. Both destructive and non-destructive sampling are
    permitted.
 """
-const mgp = @mgp_soft_filter(
+const mgp = @mgp_filter(
     name=SIR,
     demes=(Infec,), deme_occupancy=(I,),
     state=(S,I,R), enns=(n,), ells=(ℓ,),

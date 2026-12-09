@@ -15,7 +15,7 @@ heavy = occursin(r"y|yes|t|true", get(ENV,"RUN_HEAVY_TESTS","no"))
 """
    A soft filter for LBDP.
 """
-const mgp = @mgp_soft_filter(
+const mgp = @mgp_filter(
     demes=(def,), deme_occupancy=(N,),
     state=(N,), enns=(n,), ells=(ℓ,),
     jumps=(

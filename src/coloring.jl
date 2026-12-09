@@ -26,7 +26,10 @@ copy(c::NTuple{N,BitSet}) where N = NTuple{N,BitSet}(copy(i) for i in c)
 
 copy(y::Coloring) = Coloring(y)
 
-getindex(y::Coloring{D}, i::D) where D = getindex(y.cols, Int(i))
+getindex(y::Coloring, i::Integer) = getindex(y.cols, i)
+getindex(y::Coloring, i::AbstractVector{<:Integer}) = getindex.(Ref(y), Int.(i))
+getindex(y::Coloring{D}, i::D) where D = getindex(y, Int(i))
+getindex(y::Coloring{D}, i::AbstractVector{D}) where D = getindex.(Ref(y), i)
 
 ell(y::Coloring) = length.(y.cols)
 

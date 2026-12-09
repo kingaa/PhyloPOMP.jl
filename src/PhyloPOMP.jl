@@ -50,7 +50,7 @@ include("indicator.jl")
 export @binomratio
 include("binomratio.jl")
 
-export @mgp_soft_filter, @guide, isalive, filter_pomp
+export @mgp_filter, @guide, isalive, filter_pomp
 include("mgp.jl")
 
 export lbdp_exact

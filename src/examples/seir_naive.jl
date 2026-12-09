@@ -251,8 +251,8 @@ regular_part!(
     kwargs...,
 ) = begin
     if t < tf
-        alpha = similar(Vector{Prob}, 6)
-        pi = similar(Vector{Prob}, 6)
+        alpha = Vector{Prob}(undef, 6)
+        pi = Vector{Prob}(undef, 6)
         step::Time = 0
         decay::Prob = 0
         ll::Prob = 0

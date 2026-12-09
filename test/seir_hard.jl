@@ -2,34 +2,51 @@ module HardSEIRTest
 
 import ..Main: h1, h2
 
-@info h1("SEIR model with hard-guided proposals")
+@info h1("SEIR model with hard proposals")
 
 using Test
 using BenchmarkTools
 using Random: seed!
 using PhyloPOMP
-using PhyloPOMP.HardSEIR
-using PhyloPOMP.HardSEIR: Expos, Infec
+using PhyloPOMP: HardSEIR
 import PartiallyObservedMarkovProcesses as POMP
 
 heavy = occursin(r"y|yes|t|true", get(ENV,"RUN_HEAVY_TESTS","no"))
 
-@testset verbose=true "SEIR model with guided proposals" begin
+@testset verbose=true "SEIR model with hard proposals" begin
 
     seed!(871682476)
 
-    g = parse_newick(HardSEIR.seir_trees[1], time = 50.0)
-    @test g isa Genealogy{PhyloPOMP.Unstructured}
+    g = @guide HardSEIR HardSEIR.geneal[1] fsmarkov(Expos=>0.1, Infec=>1, (Expos,Infec)=>1)
+    @test g isa Guide
 
-    p = HardSEIR.filter_pomp(g,E0=0,I0=0,fsmarkov(Expos=>0.1,Infec=>1,(Expos,Infec)=>1))
+    p = filter_pomp(
+        HardSEIR, g,
+        params=(
+            β = 4.0, σ = 1.0, γ = 1.0, ω = 1.0, ψ = 0.02, χ = 0.0,
+            pop = 100, S0 = 0.9, E0 = 0.0, I0 = 0.0, R0 = 0.08,
+        )
+    )
     @test p isa POMP.PompObject
     @test logLik(pfilter(p,Np=100))==-Inf
 
-    p = HardSEIR.filter_pomp(g,fsmarkov(Expos=>0.1,Infec=>1,(Expos,Infec)=>1),χ=0,ψ=0)
+    p = filter_pomp(
+        HardSEIR, g,
+        params=(
+            β = 4.0, σ = 1.0, γ = 1.0, ω = 1.0, ψ = 0.0, χ = 0.0,
+            pop = 100, S0 = 0.9, E0 = 0.0, I0 = 0.02, R0 = 0.08,
+        )
+    )
     @test p isa POMP.PompObject
     @test logLik(pfilter(p,Np=100))==-Inf
 
-    p = HardSEIR.filter_pomp(g,fsmarkov(Expos=>0.1,Infec=>1,(Expos,Infec)=>1),χ=0.01)
+    p = filter_pomp(
+        HardSEIR, g,
+        params=(
+            β = 4.0, σ = 1.0, γ = 1.0, ω = 1.0, ψ = 0.02, χ = 0.01,
+            pop = 100, S0 = 0.9, E0 = 0.0, I0 = 0.02, R0 = 0.08,
+        )
+    )
     @test p isa POMP.PompObject
 
     @info h2("simulate test")

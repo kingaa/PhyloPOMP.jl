@@ -9,7 +9,8 @@ events occur, the guide can steer those events preferentially onto (or
 away from) particular branches, but the overall event rate cannot
 increase above that of the underlying population process.
 """
-const SoftSEIR = @mgp_soft_filter(
+const SoftSEIR = @mgp_filter(
+    type=soft,
     name=SoftSEIR,
     state=(S,E,I,R),
     demes=(Expos,Infec),
@@ -35,17 +36,23 @@ const SoftSEIR = @mgp_soft_filter(
                 S -= 1
                 E += 1
             end,
-            moves=(
+            from=Infec,
+            regmoves=(
+                id=(
+                    type=id,
+                    pi=1+nI-ℓI,
+                    boost=@binomratio(nE,ℓE,1,0),
+                ),
                 reg=(
                     type=swap,
-                    from=Infec,
                     to=Expos,
-                    idboost=@binomratio(nE,ℓE,1,0),
-                    swapboost=@binomratio((nE,nI),(ℓE,ℓI),(1,1),(1,0))
+                    pi=sum(@view(rh[Int(Expos),:])),
+                    boost=@binomratio((nE,nI),(ℓE,ℓI),(1,1),(1,0))
                 ),
+            ),
+            singmoves=(
                 fork=(
                     type=fork,
-                    from=Infec,
                     to=(Expos,Infec),
                     boost=@binomratio((nE,nI),(ℓE,ℓI),(1,1),(1,1))
                 ),
@@ -57,13 +64,18 @@ const SoftSEIR = @mgp_soft_filter(
                 E -= 1
                 I += 1
             end,
-            moves=(
+            from=Expos,
+            regmoves=(
+                id=(
+                    type=id,
+                    pi=1+nE-ℓE,
+                    boost=@binomratio(nI,ℓI,1,0),
+                ),
                 swap=(
                     type=swap,
-                    from=Expos,
                     to=Infec,
-                    idboost=@binomratio(nI,ℓI,1,0),
-                    swapboost=@binomratio(nI,ℓI,1,1),
+                    pi=sum(@view(rh[Int(Infec),:])),
+                    boost=@binomratio(nI,ℓI,1,1),
                 ),
             ),
         ),
@@ -73,12 +85,12 @@ const SoftSEIR = @mgp_soft_filter(
                 I -= 1
                 R += 1
             end,
-            moves=(
+            regpi=begin
+                @indicator(I>ℓI, 1-ℓI/I)
+            end,
+            regmoves=(
                 regular=(
                     type=id,
-                    pi=begin
-                        @indicator(I>ℓI, 1-ℓI/I)
-                    end,
                 ),
             ),
         ),
@@ -88,7 +100,7 @@ const SoftSEIR = @mgp_soft_filter(
                 R -= 1
                 S += 1
             end,
-            moves=(
+            regmoves=(
                 id=(
                     type=id,
                 ),
@@ -96,18 +108,19 @@ const SoftSEIR = @mgp_soft_filter(
         ),
         sample_nondestruct=(
             rate=ψ*I,
-            moves=(
+            from=Infec,
+            singmoves=(
                 inline=(
                     type=chop,
                     signature=(1,1),
-                    from=Infec,
                     to=Infec,
+                    pi=1,
                     boost=@binomratio(nI,ℓI,1,1),
                 ),
                 terminal=(
                     type=chop,
                     signature=(1,0),
-                    from=Infec,
+                    pi=1,
                     boost=@binomratio(nI,ℓI,1,0),
                 ),
             ),
@@ -117,11 +130,12 @@ const SoftSEIR = @mgp_soft_filter(
             popmove=begin
                 I -= 1
             end,
-            moves=(
+            from=Infec,
+            singmoves=(
                 terminal=(
                     type=chop,
+                    pi=1,
                     signature=(1,0),
-                    from=Infec,
                 ),
             ),
         ),
