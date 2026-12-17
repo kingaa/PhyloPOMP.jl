@@ -161,33 +161,6 @@ demekron!(v::AbstractVector{F}, d::D,) where {F,D <: Enum} = begin
     nothing
 end
 
-"""
-    relhaz(t, g, n, i, j, lins)
-
-Compute the relative reverse-time hazards associated with filter guide
-`g` at time `t` relative to the target at guide-node `n`.  Only
-columns denoted by the indices in `lins` are considered.
-
-This returns a vector of hazards for the `i ⟶ j` transition relative
-to the hazard at stationarity.
-"""
-relhaz(
-    t::Time,
-    g::Guide{F,N,D},
-    n::Integer,
-    i::D,
-    j::D,
-    lins::AbstractVector{<:Integer},
-) where {F,N,D} = begin
-    @assert g[n].tbeg ≤ t < g[n].tend "t ∉ [$(g[n].tbeg),$(g[n].tend))"
-    p = relhaz_action(
-        g.process,
-        g[n].tend-t,
-        @view(g[n].dtarget[:,lins]),
-    )
-    @views p[Int(j),:]./p[Int(i),:]
-end
-
 relhaz_alloc(
     g::Guide{F,N,D},
     n::Integer,
@@ -199,6 +172,16 @@ relhaz_alloc(
     r
 end
 
+"""
+    relhaz(t, g, n, i, j, lins)
+
+Compute the relative reverse-time hazards associated with filter guide
+`g` at time `t` relative to the target at guide-node `n`.  Only
+columns denoted by the indices in `lins` are considered.
+
+This returns a vector of hazards for the `i ⟶ j` transition relative
+to the hazard at stationarity.
+"""
 relhaz!(
     r::Array{F,3},
     t::Time,
@@ -214,61 +197,6 @@ relhaz!(
         end
     end
     nothing
-end
-
-relhaz(
-    r::AbstractDict{Tuple{D,D},Vector{F}},
-    n::GuideNode{F,N,D},
-    cols::Coloring{D},
-    i::D, j::D,
-) where {D,F,N} = begin
-    lins = getindex(n, cols[i])
-    r[(i,j)][lins]
-end
-
-sum_relhaz(
-    r::AbstractDict{Tuple{D,D},Vector{F}},
-    n::GuideNode{F,N,D},
-    cols::Coloring{D},
-    i::D, j::D,
-) where {D,F,N} = sum(relhaz(r, n, cols, i, j))
-
-choose_branch(
-    r::AbstractDict{Tuple{D,D},Vector{F}},
-    node::GuideNode{F,N,D},
-    cols::Coloring{D},
-    i::D, j::D,
-) where {D,F,N} = begin
-    rates = relhaz(r, node, cols, i, j)
-    b, _, p = rcateg(rates, cols[i], true)
-    b, p
-end
-
-choose_branch(
-    t::Time,
-    guide::Guide{F,N,D},
-    node::Integer,
-    n::Tuple,
-    cols::Coloring{D},
-    i::D, j::D,
-) where {F,N,D} = begin
-    lins = guide[node].linmap[cols[i]]
-    p = relhaz(t, guide, node, i, j, lins)
-    s1 = F(1+n[Int(i)]-ell(cols,i))
-    s2 = sum(p)
-    s = s1+s2
-    r = s*rand(F)
-    if r > s1
-        r -= s1
-        k::Name = 1
-        while r > p[k]
-            r -= p[k]
-            k += 1
-        end
-        guide[node].alllins[lins[k]], p[k]/s
-    else
-        zero(Name), s1/s
-    end
 end
 
 branch_options_prop(

@@ -34,6 +34,7 @@ end
 
 mgp_defaults() = begin
     MgpDict(
+        :type => :soft,
         :rh => :rh,
         :demes => :((default,)),
         :state => :(),
@@ -191,18 +192,16 @@ process_move!(move, jump, dict) = begin
     type = move[:type]
     @assert type ∈ (:id,:swap,:fork,:chop) "unknown type $type in move $(move[:name])."
     if type == :id
-        process_reg_propfn!(move, jump, dict)
+        process_id_propfn!(move, jump, dict)
         process_id_movefn!(move, jump, dict)
     elseif type == :swap
-        process_reg_propfn!(move, jump, dict)
+        process_swap_propfn!(move, jump, dict)
         process_swap_movefn!(move, jump, dict)
     elseif type == :fork
-        process_sing_propfn!(move, jump, dict)
         process_fork_propfn!(move, jump, dict)
         process_fork_movefn!(move, jump, dict)
     elseif type == :chop
         move[:signature] = eval(pop!(move,:signature))
-        process_sing_propfn!(move, jump, dict)
         process_chop_propfn!(move, jump, dict)
         process_chop_movefn!(move, jump, dict)
     end
@@ -226,42 +225,47 @@ process_boostfn!(move, dict) = begin
     nothing
 end
 
-## construct the proposal function for a move
-process_reg_propfn!(move, jump, dict) = begin
-    move[:pifn] = fname = Symbol(:pi_,move[:name])
-    prop = pop!(move, :pi, one(Prob))
-    enns = dict[:enns]
-    ells = dict[:ells]
-    state = dict[:state]
-    rh = dict[:rh]
-    defn = quote
-        const $fname = function(t, $state, $enns, $ells, $rh; kwargs...)
-            local p = $prop
-            Prob(p)
+## construct the proposal function for an id (null) move
+process_id_propfn!(move, jump, dict) = begin
+    fname = Symbol(:pi_,move[:name])
+    from = get(jump, :from, nothing)
+    defn = if isnothing(from)
+        quote
+            const $fname = function(enns, ells, rh)
+                one(Prob)
+            end
+        end
+    else
+        quote
+            const $fname = function(enns, ells, rh)
+                local i = Int($from)
+                Prob(1+enns[i]-ells[i])
+            end
         end
     end
     push!(dict[:decls],defn)
     if !haskey(jump, :propfuns)
         jump[:propfuns] = Symbol[]
     end
-    push!(jump[:propfuns], pop!(move,:pifn))
+    push!(jump[:propfuns], fname)
     nothing
 end
 
-## construct the proposal function for a move
-process_sing_propfn!(move, jump, dict) = begin
-    move[:pifn] = fname = Symbol(:pi_,move[:name])
-    prop = pop!(move, :pi, one(Prob))
-    enns = dict[:enns]
-    ells = dict[:ells]
-    state = dict[:state]
+## construct the proposal function for a swap move
+process_swap_propfn!(move, jump, dict) = begin
+    fname = Symbol(:pi_,move[:name])
+    from = jump[:from]
+    to = move[:to]
     defn = quote
-        const $fname = function(t, $state, $enns, $ells; kwargs...)
-            local p = $prop
-            Prob(p)
+        const $fname = function(enns, ells, rh)
+            sum(@view(rh[Int($to),:]))::Prob
         end
     end
     push!(dict[:decls],defn)
+    if !haskey(jump, :propfuns)
+        jump[:propfuns] = Symbol[]
+    end
+    push!(jump[:propfuns], fname)
     nothing
 end
 
@@ -329,19 +333,14 @@ process_fork_propfn!(move, jump, dict) = begin
     from = jump[:from]
     to = move[:to].args
     ratefn = jump[:ratefn]
-    demeoccfn = dict[:demeoccfn]
-    pifn = pop!(move,:pifn)
     defn = quote
         const $fname = function(
             node::GenealNode, cols::Coloring,
             state::NamedTuple, t::Time; kwargs...)
             if node.parlin ∈ cols[$from]
                 local rate = $ratefn(t, state; kwargs...)::Prob
-                local enns = $demeoccfn(state)
-                local ells = ell(cols)
-                local p1 = $pifn(t, state, enns, ells; kwargs...)::Prob
-                local p2 = branch_options_prop($(to[1]), $(to[2]), node.present)::Prob
-                rate*p1*p2
+                local p = branch_options_prop($(to[1]), $(to[2]), node.present)::Prob
+                rate*p
             else
                 zero(Prob)
             end
@@ -393,7 +392,6 @@ end
 process_chop_propfn!(move, jump, dict) = begin
     signature = move[:signature]
     from = jump[:from]
-    pifn = pop!(move,:pifn)
     ratefn = jump[:ratefn]
     demeoccfn = dict[:demeoccfn]
     fname = Symbol(:prop_chop_,move[:name])
@@ -403,10 +401,7 @@ process_chop_propfn!(move, jump, dict) = begin
             state::NamedTuple, t::Time; kwargs...)
             if node.parlin ∈ cols[$from]
                 local rate = $ratefn(t, state; kwargs...)::Prob
-                local enns = $demeoccfn(state)
-                local ells = ell(cols)
-                local prop = $pifn(t, state, enns, ells; kwargs...)::Prob
-                rate*prop
+                rate
             else
                 zero(Prob)
             end
@@ -506,9 +501,8 @@ make_regular_part!(dict) = begin
             local step::Time = 0
             local decay::Prob = 0
             local ll::Prob = 0
-            relhaz!(rh, t, guide, n)
             while t < tf
-                decay = $eventratesfn(alpha, pi, t, state, cols, rh; kwargs...,)::Prob
+                decay = $eventratesfn(alpha, pi, t, state, cols, rh, guide, n; kwargs...,)::Prob
                 local k, s = rcateg(alpha)
                 step = -log(rand())/s
                 if k > 0 && t+step < tf
@@ -531,29 +525,28 @@ make_regular_part!(dict) = begin
 end
 
 make_regeventratefn!(dict) = begin
-    type = dict[:type]
-    @assert type ∈ (:soft,:hard)
-    if type == :soft
-        fname, nj = make_soft_eventratefn!(dict)
-    else
-        fname, nj = make_hard_eventratefn!(dict)
-    end
-    fname, nj
-end
-
-make_soft_eventratefn!(dict) = begin
     jumps = filter(
         x -> haskey(x.second,:has_reg),
         get(dict, :jumps, MgpDict())
     )
     nj = length(jumps)
+    type = dict[:type]
+    @assert type ∈ (:soft,:hard) "unrecognized filter-type `$type`."
     mpieces = map(enumerate(values(jumps))) do (i,jump)
         ratefn = jump[:ratefn]
         propfn = pop!(jump,:regpifn)
-        quote
-            rate += r = $ratefn(t, state; kwargs...)::Prob
-            pi[$i] = $propfn(state, enns, ells; kwargs...)::Prob
-            alpha[$i] = r*pi[$i]
+        if type == :soft
+            quote
+                rate += r = $ratefn(t, state; kwargs...)::Prob
+                pi[$i] = $propfn(state, enns, ells; kwargs...)::Prob
+                alpha[$i] = r*pi[$i]
+            end
+        else
+            quote
+                rate += r = $ratefn(t, state; kwargs...)::Prob
+                pi[$i] = $propfn(state, enns, ells, rh; kwargs...)::Prob
+                alpha[$i] = r*pi[$i]
+            end
         end
     end
     jumps = filter(
@@ -568,22 +561,33 @@ make_soft_eventratefn!(dict) = begin
     end
     demeoccfn = dict[:demeoccfn]
     fname = :reg_event_rates!
-    defn = quote
-        const $fname = function(alpha, pi, t, state, cols, _; kwargs...)
-            local rate::Prob = 0
-            local enns = $demeoccfn(state)
-            local ells = ell(cols)
-            $(mpieces...)
-            $(dpieces...)
-            rate-sum(alpha)
+    defn = if type == :soft
+        quote
+            const $fname = function(alpha, pi, t, state, cols, rh, guide, n; kwargs...)
+                local rate::Prob = 0
+                local enns = $demeoccfn(state)
+                local ells = ell(cols)
+                $(mpieces...)
+                $(dpieces...)
+                rate-sum(alpha)
+            end
+        end
+    else
+        quote
+            const $fname = function(alpha, pi, t, state, cols, rh, guide, n; kwargs...)
+                local rate::Prob = 0
+                local enns = $demeoccfn(state)
+                local ells = ell(cols)
+                relhaz!(rh, t, guide, n)
+                $(mpieces...)
+                $(dpieces...)
+                rate-sum(alpha)
+            end
         end
     end
     push!(dict[:decls],defn)
     fname, nj
 end
-
-## FIXME: identical to make_hard_eventratefn!
-const make_hard_eventratefn! = make_soft_eventratefn!
 
 make_regmovefn!(dict) = begin
     jumps = filter(
@@ -628,7 +632,7 @@ make_regmovefn!(jump, dict) = begin
             local lins = collect(cols[from])
             local slots = node[lins]
             local rhaz = view(rh,from,:,slots)
-            local alpha = [f(t, state, enns, ells, rhaz; kwargs...)::Prob
+            local alpha = [f(enns, ells, rhaz)::Prob
                            for f ∈ ($(propfuns...),)]
             local k,_,p = rcateg(alpha, true)
             local lik, s

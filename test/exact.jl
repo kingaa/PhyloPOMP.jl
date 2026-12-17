@@ -12,8 +12,8 @@ import ..Main: h1, h2
 @info h1("SEIR filters vs known likelihood")
 
 using Test
-using PhyloPOMP, PhyloPOMP.NaiveSEIR, PhyloPOMP.HardSEIR
-using PhyloPOMP: SoftSEIR
+using PhyloPOMP, PhyloPOMP.NaiveSEIR
+using PhyloPOMP: SoftSEIR, HardSEIR
 using Random: seed!
 seed!(641922521)
 
@@ -44,7 +44,8 @@ seed!(641922521)
     @info "soft filter estimate = $(round(ll,digits=2)) ± $(round(se,sigdigits=2))"
     @test isapprox(ll, -3.1014; atol=3*se)
 
-    ll,se = est(HardSEIR.filter_pomp(g, m(HardSEIR); par...))
+    gd = @guide HardSEIR g fsmarkov(Expos=>0.1, Infec=>1, (Expos,Infec)=>1)
+    ll, se = est(filter_pomp(HardSEIR, gd; params=par))
     @info "hard filter estimate = $(round(ll,digits=2)) ± $(round(se,sigdigits=2))"
     @test isapprox(ll, -3.1014; atol=3*se)
 

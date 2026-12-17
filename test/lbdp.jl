@@ -21,49 +21,53 @@ const mgp = @mgp_filter(
     jumps=(
         birth=(
             rate=λ*N, popmove=(N += 1),
-            moves=(
+            regpi=1-ℓ*(ℓ-1)/n/(n+1),
+            from=def,
+            regmoves=(
                 reg=(
                     type=id,
-                    pi=1-ℓ*(ℓ-1)/n/(n+1),
                     boost=@binomratio(n,ℓ,2,0)+ℓ*@binomratio(n,ℓ,2,1),
                 ),
+                ),
+            singmoves=(
                 fork=(
                     type=fork,
-                    from=def, to=(def,def),
+                    to=(def,def),
                     boost=@binomratio(n,ℓ,2,2),
                 ),
             ),
         ),
         death=(
             rate=μ*N, popmove=(N -= 1),
-            moves=(
+            regpi=@indicator(n>ℓ, 1-ℓ/n),
+            regmoves=(
                 regular=(
                     type=id,
-                    pi=@indicator(n>ℓ, 1-ℓ/n),
                 ),
             ),
         ),
         sample_nondestruct=(
             rate=ψ*N,
-            moves=(
+            from=def,
+            singmoves=(
                 inline=(
                     type=chop, signature=(1,1),
-                    from=def, to=def,
+                    to=def,
                     boost=@binomratio(n,ℓ,1,1),
                 ),
                 terminal=(
-                    type=chop, signature=(1,0), from=def,
+                    type=chop, signature=(1,0),
                     boost=@binomratio(n,ℓ,1,0),
                 ),
             ),
         ),
         sample_destruct=(
             rate=χ*N, popmove=(N -= 1),
-            moves=(
+            from=def,
+            singmoves=(
                 terminal=(
                     type=chop,
                     signature=(1,0),
-                    from=def,
                     boost=@binomratio(n,ℓ,0,0),
                 ),
             ),

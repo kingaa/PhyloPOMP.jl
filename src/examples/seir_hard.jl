@@ -37,13 +37,11 @@ const HardSEIR = @mgp_filter(
             regmoves=(
                 id=(
                     type=id,
-                    pi=1+nI-ℓI,
                     boost=@binomratio(nE,ℓE,1,0),
                 ),
                 reg=(
                     type=swap,
                     to=Expos,
-                    pi=sum(@view(rh[Int(Expos),:])),
                     boost=@binomratio((nE,nI),(ℓE,ℓI),(1,1),(1,0))
                 ),
             ),
@@ -65,13 +63,11 @@ const HardSEIR = @mgp_filter(
             regmoves=(
                 id=(
                     type=id,
-                    pi=1+nE-ℓE,
                     boost=@binomratio(nI,ℓI,1,0),
                 ),
                 swap=(
                     type=swap,
                     to=Infec,
-                    pi=sum(@view(rh[Int(Infec),:])),
                     boost=@binomratio(nI,ℓI,1,1),
                 ),
             ),
@@ -111,13 +107,11 @@ const HardSEIR = @mgp_filter(
                     type=chop,
                     signature=(1,1),
                     to=Infec,
-                    pi=1,
                     boost=@binomratio(nI,ℓI,1,1),
                 ),
                 terminal=(
                     type=chop,
                     signature=(1,0),
-                    pi=1,
                     boost=@binomratio(nI,ℓI,1,0),
                 ),
             ),
@@ -131,7 +125,6 @@ const HardSEIR = @mgp_filter(
             singmoves=(
                 terminal=(
                     type=chop,
-                    pi=1,
                     signature=(1,0),
                 ),
             ),

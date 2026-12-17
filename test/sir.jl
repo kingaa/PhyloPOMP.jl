@@ -28,50 +28,55 @@ const mgp = @mgp_filter(
     jumps=(
         trans=(
             rate=β*S*I/pop, popmove=(S -= 1; I += 1),
-            moves=(
+            regpi=1-ℓ*(ℓ-1)/n/(n+1),
+            from=Infec,
+            regmoves=(
                 reg=(
                     type=id,
-                    pi=1-ℓ*(ℓ-1)/n/(n+1),
                     boost=@binomratio(n,ℓ,2,0)+ℓ*@binomratio(n,ℓ,2,1),
                 ),
+            ),
+            singmoves=(
                 fork=(
                     type=fork,
-                    from=Infec, to=(Infec,Infec),
+                    to=(Infec,Infec),
                     boost=@binomratio(n,ℓ,2,2),
                 ),
             ),
         ),
         recov=(
             rate=γ*I, popmove=(I -= 1; R += 1),
-            moves=(
+            regpi=@indicator(n>ℓ, 1-ℓ/n),
+            regmoves=(
                 regular=(
                     type=id,
-                    pi=@indicator(n>ℓ, 1-ℓ/n),
                 ),
             ),
         ),
         wane=(
             rate=ω*R, popmove=(R -= 1; S += 1),
-            moves=(reg=(type=id,),)),
+            regmoves=(reg=(type=id,),)),
         sample=(
             rate=ψ*I,
-            moves=(
+            from=Infec,
+            singmoves=(
                 inline=(
                     type=chop, signature=(1,1),
-                    from=Infec, to=Infec,
+                    to=Infec,
                     boost=@binomratio(n,ℓ,1,1),
                 ),
                 terminal=(
-                    type=chop, signature=(1,0), from=Infec,
+                    type=chop, signature=(1,0),
                     boost=@binomratio(n,ℓ,1,0),
                 ),
             ),
         ),
         dsample=(
             rate=χ*I, popmove=(I -= 1; R += 1),
-            moves=(
+            from=Infec,
+            singmoves=(
                 terminal=(
-                    type=chop, signature=(1,0), from=Infec,
+                    type=chop, signature=(1,0),
                     boost=1.0,
                 ),
             ),
