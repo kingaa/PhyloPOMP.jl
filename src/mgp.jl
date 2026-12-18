@@ -35,7 +35,7 @@ end
 mgp_defaults() = begin
     MgpDict(
         :type => :soft,
-        :rh => :rh,
+        :rate => :rate,
         :demes => :((default,)),
         :state => :(),
         :eventmap => FuncMap(),
@@ -148,24 +148,16 @@ process_regpifn!(type, jump, dict) = begin
     prop = pop!(jump, :regpi, one(Prob))
     jump[:regpifn] = fname = Symbol(:regpi_,jump[:name])
     if type == :soft
-        vars = setdiff(
-            extract_symbols(prop),
-            extract_symbols(state),extract_symbols(enns),extract_symbols(ells),
-        )
         defn = quote
-            const $fname = function($state, $enns, $ells; $(vars...), _...)
+            const $fname = function($state, $enns, $ells)
                 $prop
             end
         end
     else
+        rate = dict[:rate]
         rh = dict[:rh]
-        vars = setdiff(
-            extract_symbols(prop),
-            extract_symbols(state),extract_symbols(enns),extract_symbols(ells),
-            extract_symbols(rh),
-        )
         defn = quote
-            const $fname = function($state, $enns, $ells, $rh; $(vars...), _...)
+            const $fname = function($rate, $state, $enns, $ells, $rh)
                 $prop
             end
         end
@@ -284,7 +276,7 @@ process_id_movefn!(move, jump, dict) = begin
         end
     else
         quote
-            const $fname = function(t, cols, state, rh, alllins; kwargs...)
+            const $fname = function(t, cols, state, rh; kwargs...)
                 state = $popmovefn(t, state; kwargs...)
                 local enns = $demeoccfn(state)
                 local ells = ell(cols)
@@ -309,12 +301,12 @@ process_swap_movefn!(move, jump, dict) = begin
     to = pop!(move,:to)
     move[:movefn] = fname = Symbol(:move_swap_,move[:name])
     defn = quote
-        const $fname = function(t, cols, state, rh::AbstractArray{F,2}, alllins; kwargs...) where F
+        const $fname = function(t, cols, state, rh::AbstractArray{F,2}; kwargs...) where F
             state = $popmovefn(t, state; kwargs...)
             local enns = $demeoccfn(state)
             local to = Int($to)
             local b,_,p = rcateg(@view(rh[to,:]), true)
-            local ells = swap!(cols, $from, $to, alllins[b])
+            local ells = swap!(cols, $from, $to, b)
             local boost = $boostfn(enns, ells)
             boost/p, state
         end
@@ -494,7 +486,6 @@ make_regular_part!(dict) = begin
         const $fname = function(
             cols::Coloring, state::NamedTuple, guide::Guide,
             n::Integer, t::Time, tf::Time; kwargs...,)
-            local node = guide[n]
             local alpha = Vector{Prob}(undef,$nj)
             local pi = Vector{Prob}(undef,$nj)
             local rh = relhaz_alloc(guide, n)
@@ -508,8 +499,7 @@ make_regular_part!(dict) = begin
                 if k > 0 && t+step < tf
                     local ll1
                     t += step
-                    relhaz!(rh, t, guide, n)
-                    ll1, state = $regmovefn(k, t, node, cols, state, rh; kwargs...)
+                    ll1, state = $regmovefn(k, t, cols, state, rh, guide, n; kwargs...)
                     ll += ll1 - (decay*step + log(pi[k]))
                 else
                     step = tf - t
@@ -538,13 +528,13 @@ make_regeventratefn!(dict) = begin
         if type == :soft
             quote
                 rate += r = $ratefn(t, state; kwargs...)::Prob
-                pi[$i] = $propfn(state, enns, ells; kwargs...)::Prob
+                pi[$i] = $propfn(state, enns, ells)::Prob
                 alpha[$i] = r*pi[$i]
             end
         else
             quote
                 rate += r = $ratefn(t, state; kwargs...)::Prob
-                pi[$i] = $propfn(state, enns, ells, rh; kwargs...)::Prob
+                pi[$i] = $propfn(r, state, enns, ells, srh)::Prob
                 alpha[$i] = r*pi[$i]
             end
         end
@@ -579,6 +569,7 @@ make_regeventratefn!(dict) = begin
                 local enns = $demeoccfn(state)
                 local ells = ell(cols)
                 relhaz!(rh, t, guide, n)
+                local srh = sumrelhaz(rh, guide[n], cols)
                 $(mpieces...)
                 $(dpieces...)
                 rate-sum(alpha)
@@ -598,7 +589,7 @@ make_regmovefn!(dict) = begin
     items = map(enumerate(names)) do (k,name)
         fun = make_regmovefn!(jumps[name], dict)
         cond = :((k == $k))
-        call = :((ll, state) = $fun(t, node, cols, state, rh; kwargs...))
+        call = :((ll, state) = $fun(t, cols, state, rh, guide, n; kwargs...))
         (cond, call)
     end
     fname = :regular_move!
@@ -607,7 +598,7 @@ make_regmovefn!(dict) = begin
         :(error("unreachable condition in `$fname` function"))
     )
     defn = quote
-        const $fname = function(k, t, node, cols, state, rh; kwargs...)
+        const $fname = function(k, t, cols, state, rh, guide, n; kwargs...)
             local ll::Prob
             $body
             ll, state
@@ -628,16 +619,14 @@ make_regmovefn!(jump, dict) = begin
             local movefuns = ($(movefuns...),)
             local enns = $demeoccfn(state)
             local ells = ell(cols)
-            local from = Int($from)
-            local lins = collect(cols[from])
-            local slots = node[lins]
-            local rhaz = view(rh,from,:,slots)
+            relhaz!(rh, t, guide, n)
+            local rhaz = rhview($from, rh, cols, guide, n)
             local alpha = [f(enns, ells, rhaz)::Prob
                            for f ∈ ($(propfuns...),)]
             local k,_,p = rcateg(alpha, true)
             local lik, s
             if k > 0
-                lik, s = movefuns[k](t, cols, state, rhaz, lins; kwargs...)
+                lik, s = movefuns[k](t, cols, state, rhaz; kwargs...)
                 lik /= p
             else
                 lik = zero(Prob)
@@ -652,16 +641,13 @@ make_regmovefn!(jump, dict) = begin
     else
         movefun = only(movefuns)
         quote
-            local from = Int($from)
-            local lins = collect(cols[from])
-            local slots = node[lins]
-            local rhaz = view(rh,from,:,slots)
-            local lik, s = $(movefun)(t, cols, state, rhaz, lins; kwargs...)
+            local rhaz = rhview($from, rh, cols, guide, n)
+            local lik, s = $(movefun)(t, cols, state, rhaz; kwargs...)
         end
     end
     fname = Symbol(:regmove_,jump[:name])
     defn = quote
-        const $fname = function(t, node, cols, state, rh; kwargs...)
+        const $fname = function(t, cols, state, rh, guide, n; kwargs...)
             $body
             log(lik), s
         end

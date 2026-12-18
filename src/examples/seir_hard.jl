@@ -14,6 +14,7 @@ const HardSEIR = @mgp_filter(
     deme_occupancy=(E,I),
     enns=(nE,nI),
     ells=(ℓE,ℓI),
+    rh=(rE,rI),
     rinit = function(; S0, E0, I0, R0, pop, _...)
         barycentric(Int64,(S=S0,E=E0,I=I0,R=R0),pop)
     end,
@@ -29,11 +30,14 @@ const HardSEIR = @mgp_filter(
     jumps=(
         trans=(
             rate=β*S*I/pop,
+            from=Infec,
             popmove=begin
                 S -= 1
                 E += 1
             end,
-            from=Infec,
+            regpi=begin
+                @indicator(nI > 0, (nI+1 + rI-ℓI)/(nI+1))
+            end,
             regmoves=(
                 id=(
                     type=id,
@@ -55,11 +59,14 @@ const HardSEIR = @mgp_filter(
         ),
         prog=(
             rate=σ*E,
+            from=Expos,
             popmove=begin
                 E -= 1
                 I += 1
             end,
-            from=Expos,
+            regpi=begin
+                @indicator(nE > 0, (nE+1 + rE-ℓE)/(nE+1))
+            end,
             regmoves=(
                 id=(
                     type=id,
@@ -118,10 +125,10 @@ const HardSEIR = @mgp_filter(
         ),
         sample_destruct=(
             rate=χ*I,
+            from=Infec,
             popmove=begin
                 I -= 1
             end,
-            from=Infec,
             singmoves=(
                 terminal=(
                     type=chop,

@@ -199,6 +199,46 @@ relhaz!(
     nothing
 end
 
+sumrelhaz(
+    rh::Array{F,3}, node::GuideNode{F,N,D},
+    cols::Coloring{D,N},
+) where {F,D,N} = begin
+    srh = Array{F}(undef,N)
+    sumrelhaz!(srh,rh,node,cols)
+    srh
+end
+
+sumrelhaz!(
+    srh::Array{F,1},
+    rh::Array{F,3}, node::GuideNode{F,N,D},
+    cols::Coloring{D,N},
+) where {F,D,N} = begin
+    for i ∈ instances(D)
+        sumrelhaz!(srh,rh,node,cols,i)
+    end
+    nothing
+end
+
+sumrelhaz!(
+    srh::Array{F,1},
+    rh::Array{F,3}, node::GuideNode{F,N,D},
+    cols::Coloring{D,N}, i::D,
+) where {F,D,N} = begin
+    slots = node[cols[i]]
+    ii = Int(i)
+    srh[ii] = sum(@view(rh[ii,:,slots]))
+    nothing
+end
+
+rhview(
+    i::D, rh::Array{F,3}, cols::Coloring{D,N},
+    guide::Guide{F,N,D}, n::Integer,
+) where {D,F,N} = begin
+    node = guide[n]
+    slots = node[cols[i]]
+    view(rh, Int(i), :, slots)
+end
+
 branch_options_prop(
     i::D, j::D, x::AbstractArray{F,2},
 ) where {D,F} = begin

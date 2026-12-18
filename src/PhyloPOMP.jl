@@ -36,8 +36,8 @@ include("coloring.jl")
 export fsmarkov, generator, forward_action, statdist
 include("fsmarkov.jl")
 
-export Guide, GuideNode, guide, relhaz, relhaz_alloc, relhaz!,
-    sum_relhaz, demekron!, choose_branch, branch_options_prop,
+export Guide, GuideNode, guide, relhaz_alloc, relhaz!,
+    sumrelhaz, sumrelhaz!, rhview, demekron!, branch_options_prop,
     branch_options_move
 include("guide.jl")
 

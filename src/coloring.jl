@@ -38,16 +38,18 @@ ell(y::Coloring{D}, i::D) where D = length(y.cols[Int(i)])
 """
     swap!(y, i, j, b)
 
-Swap lineage `b` from deme `i` to deme `j` in coloring `y`.
+Swap the `b`-th lineage of deme `i` in coloring `y` to deme `j`.
 """
 swap!(
     y::Coloring{D},
     i::D, j::D,
     b::Integer,
 ) where D = begin
-    @assert Int(b) ∈ y[i] "lineage $b is not in '$i' deme"
-    delete!(y[i],Int(b))
-    push!(y[j],Int(b))
+    lins = collect(y[i])
+    @assert 1 ≤ b ≤ length(lins) "bad b: $b ∉ 1, ..., ℓ."
+    lin = lins[b]
+    delete!(y[i],lin)
+    push!(y[j],lin)
     ell(y)
 end
 

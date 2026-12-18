@@ -190,7 +190,7 @@ move_transmission_off!(t, (;S, E, I, R), cols) = begin
 end
 
 move_transmission_on!(t, (;S, E, I, R), cols) = begin
-    b, p = rand(cols[Infec]), inv(ell(cols,Infec))
+    b, p = rand(1:ell(cols,Infec)), inv(ell(cols,Infec))
     S -= 1
     E += 1
     (ℓE,ℓI) = swap!(cols,Infec,Expos,b)
@@ -206,7 +206,7 @@ move_progression_off!(t, (;S, E, I, R), cols) = begin
 end
 
 move_progression_on!(t, (;S, E, I, R), cols) = begin
-    b, p = rand(cols[Expos]), inv(ell(cols,Expos))
+    b, p = rand(1:ell(cols,Expos)), inv(ell(cols,Expos))
     ellE, ellI = swap!(cols,Expos,Infec,b)
     E -= 1
     I += 1
